@@ -1,0 +1,93 @@
+import numpy as np
+import matplotlib.pyplot as plt
+from mpl_toolkits.mplot3d import Axes3D
+from matplotlib import cm
+
+class TheoreticalPredictor:
+    def __init__(self, base_mfr=25.0):
+        self.base_mfr = base_mfr
+        self.pure_mfr_12 = {
+            'PMDA20': 10.1, 'PBO': 16.9
+        }
+
+    def _get_independent_mfr(self, additive, weight):
+        if weight <= 0: return self.base_mfr
+        ln_mfr = np.log(self.base_mfr) + (weight / 1.2) * (np.log(self.pure_mfr_12[additive]) - np.log(self.base_mfr))
+        return np.exp(ln_mfr)
+
+    def predict_theoretical_mfr(self, pbo_w, pmda_w):
+        ln_theo = np.log(self.base_mfr)
+        mfr_pbo = self._get_independent_mfr('PBO', pbo_w)
+        ln_theo += (np.log(mfr_pbo) - np.log(self.base_mfr))
+        mfr_pmda = self._get_independent_mfr('PMDA20', pmda_w)
+        ln_theo += (np.log(mfr_pmda) - np.log(self.base_mfr))
+        return np.exp(ln_theo)
+
+model = TheoreticalPredictor()
+
+# 1. Create the high-res Meshgrid for the continuous surface
+pbo_range = np.linspace(0.6, 1.8, 50)
+pmda_range = np.linspace(0.0, 1.0, 50)
+P, M = np.meshgrid(pbo_range, pmda_range)
+
+Z = np.zeros_like(P)
+for i in range(P.shape[0]):
+    for j in range(P.shape[1]):
+        Z[i, j] = model.predict_theoretical_mfr(P[i, j], M[i, j])
+
+# 2. Define the 4x4 Grid for the 16 specific data points
+pbo_grid = np.array([0.6, 1.0, 1.4, 1.8])
+pmda_grid = np.array([0.1, 0.4, 0.7, 1.0])
+Pg, Mg = np.meshgrid(pbo_grid, pmda_grid)
+
+Zg = np.zeros_like(Pg)
+for i in range(Pg.shape[0]):
+    for j in range(Pg.shape[1]):
+        Zg[i, j] = model.predict_theoretical_mfr(Pg[i, j], Mg[i, j])
+
+# 3. Setup Plotting with Academic Font
+plt.rcParams['font.family'] = 'serif'
+plt.rcParams['font.serif'] = ['Times New Roman']
+
+fig = plt.figure(figsize=(14, 10))
+ax = fig.add_subplot(111, projection='3d')
+
+# Plot the 3D Surface (made slightly transparent to see the points)
+surf = ax.plot_surface(P, M, Z, cmap=cm.viridis, edgecolor='none', alpha=0.6)
+
+# Overlay the 16 grid points
+ax.scatter(Pg, Mg, Zg, color='black', s=40, depthshade=False, label='4x4 Grid Formulations')
+
+# Add text labels for the 16 points
+for i in range(Pg.shape[0]):
+    for j in range(Pg.shape[1]):
+        # Offset the text slightly in the Z direction so it doesn't overlap the dot
+        ax.text(Pg[i, j], Mg[i, j], Zg[i, j] + 0.8, f'{Zg[i, j]:.1f}', 
+                color='black', fontsize=9, ha='center', va='bottom')
+
+# Overlay the specific target point (1.2% PBO + 0.6% PMDA20)
+p_spec, m_spec = 1.2, 0.6
+z_spec = model.predict_theoretical_mfr(p_spec, m_spec)
+ax.scatter([p_spec], [m_spec], [z_spec], color='#d73027', s=100, depthshade=False, edgecolors='white', linewidth=1.5, label='Target: 1.2% PBO + 0.6% PMDA20')
+
+# Add a bold, prominent label for the target point
+ax.text(p_spec, m_spec, z_spec + 1.5, f'{z_spec:.2f}', 
+        color='#d73027', fontsize=12, fontweight='bold', ha='center', va='bottom')
+
+# Labels and Title
+ax.set_xlabel('PBO Concentration (wt%)', labelpad=15, fontsize=12)
+ax.set_ylabel('PMDA20 Concentration (wt%)', labelpad=15, fontsize=12)
+ax.set_zlabel('Theoretical MFR (g/10min)', labelpad=15, fontsize=12)
+ax.set_title('Theoretical MFR Response Surface with Formulation Overlay', pad=20, fontsize=15, fontweight='bold')
+
+# Color bar and Legend
+cbar = fig.colorbar(surf, shrink=0.5, aspect=12, pad=0.1)
+cbar.set_label('MFR (g/10min)', rotation=270, labelpad=15)
+ax.legend(loc='upper right', frameon=True, fontsize=11)
+
+# Set the optimal viewing angle
+ax.view_init(elev=28, azim=132)
+
+# Save the figure
+plt.savefig('Theoretical_MFR_3D_Surface_Overlay.png', dpi=300, bbox_inches='tight')
+print("3D surface plot with overlayed data points successfully generated and saved.")
